@@ -1,0 +1,56 @@
+# Full-stack demo stack — frontend + backend + database in one command.
+#   docker compose -f docker-compose.demo.yml up --build
+# Then open http://localhost:3000
+#
+# Isolated from the dev `docker-compose.yml` via a separate project name,
+# so both can run without clashing.
+name: spendly-demo
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: expense_db
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: expense123
+    volumes:
+      - demo_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-prootpass"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/expense_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      DB_USER: expense
+      DB_PASSWORD: expense123
+      APP_JWT_SECRET: ZGVtby1zZWNyZXQta2V5LWNoYW5nZS1tZS1mb3ItcHJvZHVjdGlvbi0xMjM0NTY3OA==
+      APP_CORS_ORIGINS: http://localhost:3000
+      APP_SEED_DEMO: "true"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/8080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  demo_mysql_data:
