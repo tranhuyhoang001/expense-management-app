@@ -1,7 +1,7 @@
 import {
   Utensils, Car, ShoppingBag, Home, Gamepad2, HeartPulse, GraduationCap, Receipt,
   Tag, Wallet, Gift, TrendingUp, CircleDollarSign, Plane, Coffee, Smartphone,
-  Dumbbell, PawPrint, Baby, Shirt, type LucideIcon,
+  Dumbbell, PawPrint, Baby, Shirt, ShoppingCart, PiggyBank, type LucideIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -9,6 +9,8 @@ const ICON_MAP: Record<string, LucideIcon> = {
   utensils: Utensils,
   car: Car,
   'shopping-bag': ShoppingBag,
+  'shopping-cart': ShoppingCart,
+  'piggy-bank': PiggyBank,
   home: Home,
   'gamepad-2': Gamepad2,
   'heart-pulse': HeartPulse,

@@ -69,7 +69,7 @@ public class DemoSeeder implements CommandLineRunner {
         User user = new User();
         user.setEmail(DEMO_EMAIL);
         user.setPasswordHash(passwordEncoder.encode("demo1234"));
-        user.setFullName("Demo User");
+        user.setFullName("Người dùng Demo");
         user.setBaseCurrency("VND");
         user.setLocale("vi");
         user.setTheme("light");
@@ -82,23 +82,23 @@ public class DemoSeeder implements CommandLineRunner {
                 .collect(java.util.stream.Collectors.toMap(Category::getName, c -> c));
 
         Random rnd = new Random(42);
-        // Generate sample expense/income across the last 4 months (VND amounts).
-        String[] expenseCats = {"Food & Drink", "Transport", "Shopping", "Entertainment", "Bills & Utilities", "Health"};
+        // Sinh dữ liệu thu/chi mẫu trong 4 tháng gần nhất (số tiền VND).
+        String[] expenseCats = {"Ăn uống", "Di chuyển", "Chợ/siêu thị", "Giải trí", "Hoá đơn", "Sức khoẻ"};
         Map<String, int[]> ranges = Map.of(
-                "Food & Drink", new int[]{40000, 250000},
-                "Transport", new int[]{20000, 150000},
-                "Shopping", new int[]{100000, 800000},
-                "Entertainment", new int[]{50000, 400000},
-                "Bills & Utilities", new int[]{200000, 1200000},
-                "Health", new int[]{50000, 600000}
+                "Ăn uống", new int[]{40000, 250000},
+                "Di chuyển", new int[]{20000, 150000},
+                "Chợ/siêu thị", new int[]{100000, 800000},
+                "Giải trí", new int[]{50000, 400000},
+                "Hoá đơn", new int[]{200000, 1200000},
+                "Sức khoẻ", new int[]{50000, 600000}
         );
 
         YearMonth start = YearMonth.now().minusMonths(3);
         for (int m = 0; m < 4; m++) {
             YearMonth ym = start.plusMonths(m);
-            // Monthly salary income
-            addTransaction(userId, byName.get("Salary"), TransactionType.INCOME,
-                    new BigDecimal("18000000"), "VND", ym.atDay(5), "Monthly salary", base);
+            // Lương hằng tháng
+            addTransaction(userId, byName.get("Lương"), TransactionType.INCOME,
+                    new BigDecimal("18000000"), "VND", ym.atDay(5), "Lương tháng", base);
             // A handful of expenses spread through the month
             int count = 12 + rnd.nextInt(10);
             for (int i = 0; i < count; i++) {
@@ -112,10 +112,10 @@ public class DemoSeeder implements CommandLineRunner {
             }
         }
 
-        // A sample budget for the current month
+        // Ngân sách mẫu cho tháng hiện tại
         Budget budget = new Budget();
         budget.setUserId(userId);
-        budget.setCategoryId(byName.get("Food & Drink").getId());
+        budget.setCategoryId(byName.get("Ăn uống").getId());
         budget.setAmount(new BigDecimal("3000000"));
         budget.setCurrency("VND");
         budget.setPeriod("MONTHLY");
@@ -131,20 +131,20 @@ public class DemoSeeder implements CommandLineRunner {
         overall.setPeriodMonth(YearMonth.now().toString());
         budgetRepository.save(overall);
 
-        // A sample recurring rule (rent), next run early next month
+        // Giao dịch định kỳ mẫu (tiền thuê nhà), chạy đầu tháng sau
         RecurringTransaction rent = new RecurringTransaction();
         rent.setUserId(userId);
-        rent.setCategoryId(byName.get("Housing").getId());
+        rent.setCategoryId(byName.get("Nhà cửa").getId());
         rent.setType(TransactionType.EXPENSE);
         rent.setAmount(new BigDecimal("5000000"));
         rent.setCurrency("VND");
         rent.setFrequency(Frequency.MONTHLY);
         rent.setNextRunOn(YearMonth.now().plusMonths(1).atDay(1));
-        rent.setNote("Monthly rent");
+        rent.setNote("Tiền thuê nhà");
         rent.setActive(true);
         recurringRepository.save(rent);
 
-        log.info("Demo account seeded. Login with {} / demo1234", DEMO_EMAIL);
+        log.info("Đã tạo tài khoản demo. Đăng nhập bằng {} / demo1234", DEMO_EMAIL);
     }
 
     private void addTransaction(Long userId, Category category, TransactionType type, BigDecimal amount,
