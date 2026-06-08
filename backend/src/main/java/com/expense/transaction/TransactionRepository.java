@@ -15,6 +15,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     Optional<Transaction> findByIdAndUserId(Long id, Long userId);
 
+    List<Transaction> findByUserId(Long userId);
+
     @Query("""
             SELECT t FROM Transaction t
             WHERE t.userId = :userId

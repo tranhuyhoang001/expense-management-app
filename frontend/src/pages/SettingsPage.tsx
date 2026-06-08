@@ -14,7 +14,7 @@ import { api, apiErrorMessage } from '@/lib/api'
 import { setStoredLocale } from '@/i18n'
 import { useTheme } from '@/theme/ThemeProvider'
 import { useAuth } from '@/auth/AuthContext'
-import { useCurrencies } from '@/lib/hooks'
+import { useCurrencies, useInvalidateMoney } from '@/lib/hooks'
 import type { User } from '@/types'
 
 export function SettingsPage() {
@@ -23,6 +23,7 @@ export function SettingsPage() {
   const { theme, setTheme } = useTheme()
   const { toast } = useToast()
   const { data: currencies = [] } = useCurrencies()
+  const invalidateMoney = useInvalidateMoney()
 
   const [fullName, setFullName] = useState(user?.fullName ?? '')
   const [baseCurrency, setBaseCurrency] = useState(user?.baseCurrency ?? 'VND')
@@ -36,8 +37,11 @@ export function SettingsPage() {
   const saveProfile = async () => {
     setSavingProfile(true)
     try {
+      const currencyChanged = baseCurrency !== user?.baseCurrency
       const res = await api.put<User>('/users/me/settings', { fullName, baseCurrency })
       updateUser(res.data)
+      // Backend re-bases stored amounts; refresh every money view so totals match.
+      if (currencyChanged) invalidateMoney()
       toast({ title: t('settings.saved'), variant: 'success' })
     } catch (e) {
       toast({ title: apiErrorMessage(e), variant: 'error' })

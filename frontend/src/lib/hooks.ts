@@ -190,3 +190,9 @@ function invalidateMoney(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['budgets'] })
   qc.invalidateQueries({ queryKey: ['report'] })
 }
+
+/** Returns a callback that refreshes every money-related query (e.g. after a base-currency change). */
+export function useInvalidateMoney() {
+  const qc = useQueryClient()
+  return () => invalidateMoney(qc)
+}

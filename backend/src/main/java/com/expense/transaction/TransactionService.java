@@ -11,6 +11,7 @@ import com.expense.user.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -70,6 +71,20 @@ public class TransactionService {
         Transaction t = transactionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Transaction not found"));
         transactionRepository.delete(t);
+    }
+
+    /**
+     * Recompute the stored base-currency amount for every transaction of the user.
+     * Must be called whenever the user's base currency changes, otherwise the frozen
+     * {@code amountInBase} values stay in the old base and corrupt every aggregate.
+     */
+    @Transactional
+    public void recomputeBaseAmounts(Long userId, String newBaseCurrency) {
+        List<Transaction> transactions = transactionRepository.findByUserId(userId);
+        for (Transaction t : transactions) {
+            t.setAmountInBase(currencyService.convert(t.getAmount(), t.getCurrency(), newBaseCurrency));
+        }
+        transactionRepository.saveAll(transactions);
     }
 
     public SummaryResponse monthlySummary(Long userId, String periodMonth) {
