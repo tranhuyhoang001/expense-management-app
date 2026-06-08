@@ -1,4 +1,9 @@
-const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW'])
+export const ZERO_DECIMAL_CURRENCIES = new Set(['VND', 'JPY', 'KRW'])
+
+/** Locale-specific grouping/decimal separators, matching how amounts are displayed. */
+export function numberSeparators(locale: string): { group: string; decimal: string } {
+  return locale.startsWith('vi') ? { group: '.', decimal: ',' } : { group: ',', decimal: '.' }
+}
 
 /** Format a numeric amount in the given currency, respecting the user's locale. */
 export function formatCurrency(amount: number | string, currency: string, locale = 'vi'): string {

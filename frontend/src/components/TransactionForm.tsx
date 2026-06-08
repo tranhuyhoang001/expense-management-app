@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { MoneyInput } from '@/components/MoneyInput'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
@@ -23,7 +24,7 @@ interface TransactionFormProps {
 }
 
 export function TransactionForm({ open, onOpenChange, editing }: TransactionFormProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const { toast } = useToast()
   const { data: categories = [] } = useCategories()
@@ -119,8 +120,8 @@ export function TransactionForm({ open, onOpenChange, editing }: TransactionForm
           <div className="grid grid-cols-[1fr_7rem] gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="amount">{t('common.amount')}</Label>
-              <Input id="amount" type="number" inputMode="decimal" min="0" step="any"
-                placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+              <MoneyInput id="amount" placeholder="0" value={amount} onValueChange={setAmount}
+                currency={currency} locale={i18n.language} autoFocus />
             </div>
             <div className="space-y-1.5">
               <Label>{t('common.currency')}</Label>

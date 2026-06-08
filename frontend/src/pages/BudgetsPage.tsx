@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { MonthPicker } from '@/components/MonthPicker'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { MoneyInput } from '@/components/MoneyInput'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
@@ -128,7 +128,7 @@ interface BudgetFormProps {
 }
 
 function BudgetFormDialog({ open, onOpenChange, editing, month }: BudgetFormProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { toast } = useToast()
   const { user } = useAuth()
   const { data: categories = [] } = useCategories()
@@ -203,8 +203,8 @@ function BudgetFormDialog({ open, onOpenChange, editing, month }: BudgetFormProp
           <div className="grid grid-cols-[1fr_7rem] gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="b-amount">{t('budgets.limit')}</Label>
-              <Input id="b-amount" type="number" min="0" step="any" placeholder="0"
-                value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+              <MoneyInput id="b-amount" placeholder="0" value={amount} onValueChange={setAmount}
+                currency={currency} locale={i18n.language} autoFocus />
             </div>
             <div className="space-y-1.5">
               <Label>{t('common.currency')}</Label>
