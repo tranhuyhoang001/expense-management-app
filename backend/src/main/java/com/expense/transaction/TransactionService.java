@@ -11,7 +11,6 @@ import com.expense.user.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -45,8 +44,10 @@ public class TransactionService {
         Page<Transaction> result = transactionRepository.search(
                 userId, type, categoryId, from, to, normalizedSearch,
                 PageRequest.of(page, size));
+        String base = getUser(userId).getBaseCurrency();
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         Map<Long, Category> categories = categoryLookup(userId);
-        return result.map(t -> toResponse(t, categories));
+        return result.map(t -> toResponse(t, categories, base, rates));
     }
 
     public TransactionResponse create(Long userId, TransactionRequest req) {
@@ -54,8 +55,8 @@ public class TransactionService {
         validateCategory(userId, req.categoryId());
         Transaction t = new Transaction();
         t.setUserId(userId);
-        apply(t, req, user);
-        return toResponse(transactionRepository.save(t), categoryLookup(userId));
+        apply(t, req);
+        return single(transactionRepository.save(t), userId, user);
     }
 
     public TransactionResponse update(Long userId, Long id, TransactionRequest req) {
@@ -63,8 +64,8 @@ public class TransactionService {
         validateCategory(userId, req.categoryId());
         Transaction t = transactionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Transaction not found"));
-        apply(t, req, user);
-        return toResponse(transactionRepository.save(t), categoryLookup(userId));
+        apply(t, req);
+        return single(transactionRepository.save(t), userId, user);
     }
 
     public void delete(Long userId, Long id) {
@@ -73,43 +74,47 @@ public class TransactionService {
         transactionRepository.delete(t);
     }
 
-    /**
-     * Recompute the stored base-currency amount for every transaction of the user.
-     * Must be called whenever the user's base currency changes, otherwise the frozen
-     * {@code amountInBase} values stay in the old base and corrupt every aggregate.
-     */
-    @Transactional
-    public void recomputeBaseAmounts(Long userId, String newBaseCurrency) {
-        List<Transaction> transactions = transactionRepository.findByUserId(userId);
-        for (Transaction t : transactions) {
-            t.setAmountInBase(currencyService.convert(t.getAmount(), t.getCurrency(), newBaseCurrency));
-        }
-        transactionRepository.saveAll(transactions);
-    }
-
     public SummaryResponse monthlySummary(Long userId, String periodMonth) {
         User user = getUser(userId);
+        String base = user.getBaseCurrency();
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         YearMonth ym = parseMonth(periodMonth);
         LocalDate from = ym.atDay(1);
         LocalDate to = ym.atEndOfMonth();
-        BigDecimal income = transactionRepository.sumByType(userId, TransactionType.INCOME, from, to);
-        BigDecimal expense = transactionRepository.sumByType(userId, TransactionType.EXPENSE, from, to);
-        return new SummaryResponse(ym.toString(), user.getBaseCurrency(), income, expense, income.subtract(expense));
+
+        BigDecimal income = BigDecimal.ZERO;
+        BigDecimal expense = BigDecimal.ZERO;
+        for (Transaction t : transactionRepository.findByUserIdAndOccurredOnBetween(userId, from, to)) {
+            BigDecimal inBase = currencyService.toBase(t.getAmount(), t.getCurrency(), base, rates);
+            if (t.getType() == TransactionType.INCOME) {
+                income = income.add(inBase);
+            } else {
+                expense = expense.add(inBase);
+            }
+        }
+        return new SummaryResponse(ym.toString(), base, income, expense, income.subtract(expense));
     }
 
     public List<TransactionResponse> recent(Long userId) {
+        String base = getUser(userId).getBaseCurrency();
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         Map<Long, Category> categories = categoryLookup(userId);
         return transactionRepository.findTop5ByUserIdOrderByOccurredOnDescIdDesc(userId).stream()
-                .map(t -> toResponse(t, categories))
+                .map(t -> toResponse(t, categories, base, rates))
                 .toList();
     }
 
-    private void apply(Transaction t, TransactionRequest req, User user) {
+    /** Build a single response, loading the base currency + rates needed for the converted amount. */
+    private TransactionResponse single(Transaction t, Long userId, User user) {
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
+        return toResponse(t, categoryLookup(userId), user.getBaseCurrency(), rates);
+    }
+
+    private void apply(Transaction t, TransactionRequest req) {
         t.setCategoryId(req.categoryId());
         t.setType(req.type());
         t.setAmount(req.amount());
         t.setCurrency(req.currency().toUpperCase());
-        t.setAmountInBase(currencyService.convert(req.amount(), req.currency(), user.getBaseCurrency()));
         t.setOccurredOn(req.occurredOn());
         t.setNote(req.note());
     }
@@ -129,7 +134,8 @@ public class TransactionService {
         return map;
     }
 
-    private TransactionResponse toResponse(Transaction t, Map<Long, Category> categories) {
+    private TransactionResponse toResponse(Transaction t, Map<Long, Category> categories,
+                                           String base, Map<String, BigDecimal> rates) {
         Category c = t.getCategoryId() == null ? null : categories.get(t.getCategoryId());
         return new TransactionResponse(
                 t.getId(),
@@ -140,7 +146,7 @@ public class TransactionService {
                 t.getType(),
                 t.getAmount(),
                 t.getCurrency(),
-                t.getAmountInBase(),
+                currencyService.toBase(t.getAmount(), t.getCurrency(), base, rates),
                 t.getOccurredOn(),
                 t.getNote()
         );

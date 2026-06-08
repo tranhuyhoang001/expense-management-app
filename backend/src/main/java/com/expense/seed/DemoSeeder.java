@@ -5,7 +5,6 @@ import com.expense.category.CategoryRepository;
 import com.expense.category.DefaultCategories;
 import com.expense.common.Frequency;
 import com.expense.common.TransactionType;
-import com.expense.currency.CurrencyService;
 import com.expense.budget.Budget;
 import com.expense.budget.BudgetRepository;
 import com.expense.recurring.RecurringTransaction;
@@ -41,13 +40,12 @@ public class DemoSeeder implements CommandLineRunner {
     private final TransactionRepository transactionRepository;
     private final BudgetRepository budgetRepository;
     private final RecurringTransactionRepository recurringRepository;
-    private final CurrencyService currencyService;
     private final PasswordEncoder passwordEncoder;
 
     public DemoSeeder(@Value("${app.seed-demo:false}") boolean seedDemo,
                       UserRepository userRepository, CategoryRepository categoryRepository,
                       TransactionRepository transactionRepository, BudgetRepository budgetRepository,
-                      RecurringTransactionRepository recurringRepository, CurrencyService currencyService,
+                      RecurringTransactionRepository recurringRepository,
                       PasswordEncoder passwordEncoder) {
         this.seedDemo = seedDemo;
         this.userRepository = userRepository;
@@ -55,7 +53,6 @@ public class DemoSeeder implements CommandLineRunner {
         this.transactionRepository = transactionRepository;
         this.budgetRepository = budgetRepository;
         this.recurringRepository = recurringRepository;
-        this.currencyService = currencyService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -75,7 +72,6 @@ public class DemoSeeder implements CommandLineRunner {
         user.setTheme("light");
         user = userRepository.save(user);
         final Long userId = user.getId();
-        final String base = user.getBaseCurrency();
 
         List<Category> categories = categoryRepository.saveAll(DefaultCategories.buildFor(userId));
         Map<String, Category> byName = categories.stream()
@@ -98,7 +94,7 @@ public class DemoSeeder implements CommandLineRunner {
             YearMonth ym = start.plusMonths(m);
             // Lương hằng tháng
             addTransaction(userId, byName.get("Lương"), TransactionType.INCOME,
-                    new BigDecimal("18000000"), "VND", ym.atDay(5), "Lương tháng", base);
+                    new BigDecimal("18000000"), "VND", ym.atDay(5), "Lương tháng");
             // A handful of expenses spread through the month
             int count = 12 + rnd.nextInt(10);
             for (int i = 0; i < count; i++) {
@@ -108,7 +104,7 @@ public class DemoSeeder implements CommandLineRunner {
                 amount = (amount / 1000) * 1000;
                 int day = 1 + rnd.nextInt(ym.lengthOfMonth());
                 addTransaction(userId, byName.get(catName), TransactionType.EXPENSE,
-                        BigDecimal.valueOf(amount), "VND", ym.atDay(day), catName, base);
+                        BigDecimal.valueOf(amount), "VND", ym.atDay(day), catName);
             }
         }
 
@@ -148,14 +144,13 @@ public class DemoSeeder implements CommandLineRunner {
     }
 
     private void addTransaction(Long userId, Category category, TransactionType type, BigDecimal amount,
-                                String currency, LocalDate date, String note, String base) {
+                                String currency, LocalDate date, String note) {
         Transaction t = new Transaction();
         t.setUserId(userId);
         t.setCategoryId(category == null ? null : category.getId());
         t.setType(type);
         t.setAmount(amount);
         t.setCurrency(currency);
-        t.setAmountInBase(currencyService.convert(amount, currency, base));
         t.setOccurredOn(date);
         t.setNote(note);
         transactionRepository.save(t);

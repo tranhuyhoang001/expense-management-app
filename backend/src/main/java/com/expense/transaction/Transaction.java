@@ -37,9 +37,6 @@ public class Transaction {
     @Column(nullable = false, length = 3)
     private String currency;
 
-    @Column(name = "amount_in_base", nullable = false, precision = 19, scale = 4)
-    private BigDecimal amountInBase;
-
     @Column(name = "occurred_on", nullable = false)
     private LocalDate occurredOn;
 

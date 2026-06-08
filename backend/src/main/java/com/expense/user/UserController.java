@@ -3,7 +3,6 @@ package com.expense.user;
 import com.expense.auth.AuthDtos.UserDto;
 import com.expense.common.ApiException;
 import com.expense.security.CurrentUser;
-import com.expense.transaction.TransactionService;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -19,13 +18,10 @@ public class UserController {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final TransactionService transactionService;
 
-    public UserController(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                          TransactionService transactionService) {
+    public UserController(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.transactionService = transactionService;
     }
 
     public record SettingsRequest(String fullName, String baseCurrency, String locale, String theme) {
@@ -41,13 +37,11 @@ public class UserController {
         if (req.fullName() != null && !req.fullName().isBlank()) {
             user.setFullName(req.fullName().trim());
         }
-        boolean baseCurrencyChanged = false;
         if (req.baseCurrency() != null && !req.baseCurrency().isBlank()) {
             String code = req.baseCurrency().trim().toUpperCase();
             if (!SUPPORTED_CURRENCIES.contains(code)) {
                 throw ApiException.badRequest("Unsupported currency: " + code);
             }
-            baseCurrencyChanged = !code.equals(user.getBaseCurrency());
             user.setBaseCurrency(code);
         }
         if (req.locale() != null && !req.locale().isBlank()) {
@@ -56,12 +50,7 @@ public class UserController {
         if (req.theme() != null && !req.theme().isBlank()) {
             user.setTheme(req.theme());
         }
-        UserDto dto = UserMapper.toDto(userRepository.save(user));
-        // Re-base all stored amounts so aggregates stay correct after a currency switch.
-        if (baseCurrencyChanged) {
-            transactionService.recomputeBaseAmounts(user.getId(), user.getBaseCurrency());
-        }
-        return dto;
+        return UserMapper.toDto(userRepository.save(user));
     }
 
     @PutMapping("/password")

@@ -4,9 +4,10 @@ import com.expense.category.Category;
 import com.expense.category.CategoryRepository;
 import com.expense.common.ApiException;
 import com.expense.common.TransactionType;
+import com.expense.currency.CurrencyService;
 import com.expense.report.ReportDtos.*;
+import com.expense.transaction.Transaction;
 import com.expense.transaction.TransactionRepository;
-import com.expense.transaction.TransactionRepository.DailyTotal;
 import com.expense.user.User;
 import com.expense.user.UserRepository;
 import org.springframework.stereotype.Service;
@@ -24,49 +25,63 @@ public class ReportService {
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final CurrencyService currencyService;
 
     public ReportService(TransactionRepository transactionRepository, CategoryRepository categoryRepository,
-                         UserRepository userRepository) {
+                         UserRepository userRepository, CurrencyService currencyService) {
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
+        this.currencyService = currencyService;
     }
 
     public ByCategoryResponse byCategory(Long userId, String periodMonth, TransactionType type) {
         User user = getUser(userId);
+        String base = user.getBaseCurrency();
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         YearMonth ym = parseMonth(periodMonth);
         LocalDate from = ym.atDay(1);
         LocalDate to = ym.atEndOfMonth();
         TransactionType t = type == null ? TransactionType.EXPENSE : type;
 
         Map<Long, Category> categories = categoryMap(userId);
-        var totals = transactionRepository.totalsByCategory(userId, t, from, to);
-        BigDecimal grandTotal = totals.stream()
-                .map(TransactionRepository.CategoryTotal::getTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Sum each category's transactions, converting to the base currency on the fly.
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+        for (Transaction tx : transactionRepository.findByUserIdAndOccurredOnBetween(userId, from, to)) {
+            if (tx.getType() != t) {
+                continue;
+            }
+            BigDecimal inBase = currencyService.toBase(tx.getAmount(), tx.getCurrency(), base, rates);
+            totals.merge(tx.getCategoryId(), inBase, BigDecimal::add);
+        }
+        BigDecimal grandTotal = totals.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<CategorySlice> slices = new ArrayList<>();
-        for (var row : totals) {
-            Category c = row.getCategoryId() == null ? null : categories.get(row.getCategoryId());
+        for (var entry : totals.entrySet()) {
+            Long categoryId = entry.getKey();
+            BigDecimal total = entry.getValue();
+            Category c = categoryId == null ? null : categories.get(categoryId);
             double pct = grandTotal.compareTo(BigDecimal.ZERO) > 0
-                    ? row.getTotal().divide(grandTotal, 4, RoundingMode.HALF_UP).doubleValue() * 100
+                    ? total.divide(grandTotal, 4, RoundingMode.HALF_UP).doubleValue() * 100
                     : 0;
             slices.add(new CategorySlice(
-                    row.getCategoryId(),
+                    categoryId,
                     c == null ? "Uncategorized" : c.getName(),
                     c == null ? "#94a3b8" : c.getColor(),
                     c == null ? "tag" : c.getIcon(),
-                    row.getTotal(),
+                    total,
                     Math.round(pct * 10) / 10.0
             ));
         }
         slices.sort((a, b) -> b.total().compareTo(a.total()));
-        return new ByCategoryResponse(user.getBaseCurrency(), t, grandTotal, slices);
+        return new ByCategoryResponse(base, t, grandTotal, slices);
     }
 
     /** Trend over the last {@code months} months (default 6), aggregated per month. */
     public TrendResponse trend(Long userId, Integer months) {
         User user = getUser(userId);
+        String base = user.getBaseCurrency();
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         int span = (months == null || months < 1 || months > 24) ? 6 : months;
         YearMonth end = YearMonth.now();
         YearMonth start = end.minusMonths(span - 1L);
@@ -82,23 +97,23 @@ public class ReportService {
         }
 
         DateTimeFormatter monthFmt = DateTimeFormatter.ofPattern("yyyy-MM");
-        for (DailyTotal row : transactionRepository.dailyTotals(userId, from, to)) {
-            String key = row.getDay().format(monthFmt);
-            BigDecimal[] pair = byMonth.get(key);
+        for (Transaction tx : transactionRepository.findByUserIdAndOccurredOnBetween(userId, from, to)) {
+            BigDecimal[] pair = byMonth.get(tx.getOccurredOn().format(monthFmt));
             if (pair == null) {
                 continue;
             }
-            if (row.getType() == TransactionType.INCOME) {
-                pair[0] = pair[0].add(row.getTotal());
+            BigDecimal inBase = currencyService.toBase(tx.getAmount(), tx.getCurrency(), base, rates);
+            if (tx.getType() == TransactionType.INCOME) {
+                pair[0] = pair[0].add(inBase);
             } else {
-                pair[1] = pair[1].add(row.getTotal());
+                pair[1] = pair[1].add(inBase);
             }
         }
 
         List<TrendPoint> points = byMonth.entrySet().stream()
                 .map(e -> new TrendPoint(e.getKey(), e.getValue()[0], e.getValue()[1]))
                 .toList();
-        return new TrendResponse(user.getBaseCurrency(), points);
+        return new TrendResponse(base, points);
     }
 
     private Map<Long, Category> categoryMap(Long userId) {

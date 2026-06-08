@@ -39,6 +39,32 @@ public class CurrencyService {
                 .divide(usdToFrom, 4, RoundingMode.HALF_UP);
     }
 
+    /**
+     * Convert {@code amount} from {@code fromCurrency} to {@code baseCurrency} using a preloaded
+     * USD-pivot rate map (see {@link #usdRateMap()}). Lets callers aggregate many transactions
+     * without hitting the database per row.
+     */
+    public BigDecimal toBase(BigDecimal amount, String fromCurrency, String baseCurrency,
+                             Map<String, BigDecimal> usdRates) {
+        if (amount == null) {
+            return BigDecimal.ZERO;
+        }
+        String from = fromCurrency.toUpperCase();
+        String base = baseCurrency.toUpperCase();
+        if (from.equals(base)) {
+            return amount.setScale(4, RoundingMode.HALF_UP);
+        }
+        BigDecimal usdToFrom = usdRates.get(from);
+        BigDecimal usdToBase = usdRates.get(base);
+        if (usdToFrom == null) {
+            throw ApiException.badRequest("No exchange rate for currency: " + from);
+        }
+        if (usdToBase == null) {
+            throw ApiException.badRequest("No exchange rate for currency: " + base);
+        }
+        return amount.multiply(usdToBase).divide(usdToFrom, 4, RoundingMode.HALF_UP);
+    }
+
     public List<CurrencyDto> listCurrencies() {
         return rateRepository.findByBaseCode("USD").stream()
                 .map(r -> new CurrencyDto(r.getQuoteCode(), r.getRate()))

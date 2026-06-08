@@ -3,7 +3,6 @@ package com.expense.recurring;
 import com.expense.category.Category;
 import com.expense.category.CategoryRepository;
 import com.expense.common.ApiException;
-import com.expense.currency.CurrencyService;
 import com.expense.recurring.RecurringDtos.RecurringRequest;
 import com.expense.recurring.RecurringDtos.RecurringResponse;
 import com.expense.transaction.Transaction;
@@ -27,18 +26,15 @@ public class RecurringService {
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
-    private final CurrencyService currencyService;
 
     public RecurringService(RecurringTransactionRepository recurringRepository,
                             TransactionRepository transactionRepository,
                             CategoryRepository categoryRepository,
-                            UserRepository userRepository,
-                            CurrencyService currencyService) {
+                            UserRepository userRepository) {
         this.recurringRepository = recurringRepository;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
-        this.currencyService = currencyService;
     }
 
     public List<RecurringResponse> list(Long userId) {
@@ -87,7 +83,6 @@ public class RecurringService {
                 t.setType(r.getType());
                 t.setAmount(r.getAmount());
                 t.setCurrency(r.getCurrency());
-                t.setAmountInBase(currencyService.convert(r.getAmount(), r.getCurrency(), user.getBaseCurrency()));
                 t.setOccurredOn(r.getNextRunOn());
                 t.setNote(r.getNote());
                 transactionRepository.save(t);

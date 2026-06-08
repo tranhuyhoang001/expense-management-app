@@ -15,7 +15,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     Optional<Transaction> findByIdAndUserId(Long id, Long userId);
 
-    List<Transaction> findByUserId(Long userId);
+    List<Transaction> findByUserIdAndOccurredOnBetween(Long userId, LocalDate from, LocalDate to);
 
     @Query("""
             SELECT t FROM Transaction t
@@ -36,60 +36,4 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
                              Pageable pageable);
 
     List<Transaction> findTop5ByUserIdOrderByOccurredOnDescIdDesc(Long userId);
-
-    @Query("""
-            SELECT COALESCE(SUM(t.amountInBase), 0) FROM Transaction t
-            WHERE t.userId = :userId AND t.type = :type
-              AND t.occurredOn BETWEEN :from AND :to
-            """)
-    java.math.BigDecimal sumByType(@Param("userId") Long userId,
-                                   @Param("type") TransactionType type,
-                                   @Param("from") LocalDate from,
-                                   @Param("to") LocalDate to);
-
-    @Query("""
-            SELECT COALESCE(SUM(t.amountInBase), 0) FROM Transaction t
-            WHERE t.userId = :userId AND t.type = 'EXPENSE'
-              AND (:categoryId IS NULL OR t.categoryId = :categoryId)
-              AND t.occurredOn BETWEEN :from AND :to
-            """)
-    java.math.BigDecimal sumExpenseForBudget(@Param("userId") Long userId,
-                                             @Param("categoryId") Long categoryId,
-                                             @Param("from") LocalDate from,
-                                             @Param("to") LocalDate to);
-
-    @Query("""
-            SELECT t.categoryId AS categoryId, COALESCE(SUM(t.amountInBase), 0) AS total
-            FROM Transaction t
-            WHERE t.userId = :userId AND t.type = :type
-              AND t.occurredOn BETWEEN :from AND :to
-            GROUP BY t.categoryId
-            """)
-    List<CategoryTotal> totalsByCategory(@Param("userId") Long userId,
-                                         @Param("type") TransactionType type,
-                                         @Param("from") LocalDate from,
-                                         @Param("to") LocalDate to);
-
-    @Query("""
-            SELECT t.occurredOn AS day, t.type AS type, COALESCE(SUM(t.amountInBase), 0) AS total
-            FROM Transaction t
-            WHERE t.userId = :userId
-              AND t.occurredOn BETWEEN :from AND :to
-            GROUP BY t.occurredOn, t.type
-            ORDER BY t.occurredOn ASC
-            """)
-    List<DailyTotal> dailyTotals(@Param("userId") Long userId,
-                                 @Param("from") LocalDate from,
-                                 @Param("to") LocalDate to);
-
-    interface CategoryTotal {
-        Long getCategoryId();
-        java.math.BigDecimal getTotal();
-    }
-
-    interface DailyTotal {
-        LocalDate getDay();
-        TransactionType getType();
-        java.math.BigDecimal getTotal();
-    }
 }

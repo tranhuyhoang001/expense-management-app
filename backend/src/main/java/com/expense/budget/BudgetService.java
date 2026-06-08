@@ -5,7 +5,9 @@ import com.expense.budget.BudgetDtos.BudgetStatus;
 import com.expense.category.Category;
 import com.expense.category.CategoryRepository;
 import com.expense.common.ApiException;
+import com.expense.common.TransactionType;
 import com.expense.currency.CurrencyService;
+import com.expense.transaction.Transaction;
 import com.expense.transaction.TransactionRepository;
 import com.expense.user.User;
 import com.expense.user.UserRepository;
@@ -16,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class BudgetService {
@@ -43,8 +46,10 @@ public class BudgetService {
         LocalDate from = ym.atDay(1);
         LocalDate to = ym.atEndOfMonth();
 
+        List<Transaction> periodTx = transactionRepository.findByUserIdAndOccurredOnBetween(userId, from, to);
+        Map<String, BigDecimal> rates = currencyService.usdRateMap();
         return budgetRepository.findByUserIdAndPeriodMonthOrderByIdAsc(userId, month).stream()
-                .map(b -> toStatus(b, user, from, to))
+                .map(b -> toStatus(b, user, periodTx, rates))
                 .toList();
     }
 
@@ -55,8 +60,7 @@ public class BudgetService {
         b.setUserId(userId);
         apply(b, req);
         b = budgetRepository.save(b);
-        YearMonth ym = parseMonth(b.getPeriodMonth());
-        return toStatus(b, user, ym.atDay(1), ym.atEndOfMonth());
+        return singleStatus(b, user);
     }
 
     public BudgetStatus update(Long userId, Long id, BudgetRequest req) {
@@ -66,8 +70,7 @@ public class BudgetService {
                 .orElseThrow(() -> ApiException.notFound("Budget not found"));
         apply(b, req);
         b = budgetRepository.save(b);
-        YearMonth ym = parseMonth(b.getPeriodMonth());
-        return toStatus(b, user, ym.atDay(1), ym.atEndOfMonth());
+        return singleStatus(b, user);
     }
 
     public void delete(Long userId, Long id) {
@@ -76,10 +79,22 @@ public class BudgetService {
         budgetRepository.delete(b);
     }
 
-    private BudgetStatus toStatus(Budget b, User user, LocalDate from, LocalDate to) {
+    /** Load the period transactions + rates needed to compute a single budget's status. */
+    private BudgetStatus singleStatus(Budget b, User user) {
+        YearMonth ym = parseMonth(b.getPeriodMonth());
+        List<Transaction> periodTx = transactionRepository.findByUserIdAndOccurredOnBetween(
+                user.getId(), ym.atDay(1), ym.atEndOfMonth());
+        return toStatus(b, user, periodTx, currencyService.usdRateMap());
+    }
+
+    private BudgetStatus toStatus(Budget b, User user, List<Transaction> periodTx, Map<String, BigDecimal> rates) {
         String base = user.getBaseCurrency();
-        BigDecimal limitInBase = currencyService.convert(b.getAmount(), b.getCurrency(), base);
-        BigDecimal spent = transactionRepository.sumExpenseForBudget(user.getId(), b.getCategoryId(), from, to);
+        BigDecimal limitInBase = currencyService.toBase(b.getAmount(), b.getCurrency(), base, rates);
+        BigDecimal spent = periodTx.stream()
+                .filter(t -> t.getType() == TransactionType.EXPENSE)
+                .filter(t -> b.getCategoryId() == null || b.getCategoryId().equals(t.getCategoryId()))
+                .map(t -> currencyService.toBase(t.getAmount(), t.getCurrency(), base, rates))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal remaining = limitInBase.subtract(spent);
         double pct = limitInBase.compareTo(BigDecimal.ZERO) > 0
                 ? spent.divide(limitInBase, 4, RoundingMode.HALF_UP).doubleValue() * 100
